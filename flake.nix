@@ -39,12 +39,23 @@
         startupWMClass = "Beacon";
       };
 
+      packageJson = lib.importJSON ./package.json;
+      corePluginNames = lib.importJSON ./core-plugins.json;
+
+      rootNpmDeps = pkgs.importNpmLock {
+        npmRoot = ./.;
+      };
+
       # Hermetically emit type declarations for plugins that declare learnharness-plugin-api
       pluginSdk = pkgs.buildNpmPackage {
         pname = "learnharness-plugin-sdk";
         version = "0.1.0";
         src = lib.cleanSource ./.;
-        npmDepsHash = "sha256-WAt6vVPjLvypU50IPnmF1Rm2fr+3KK5s9iqjhAeMRH8=";
+        npmDeps = rootNpmDeps;
+        npmConfigHook = pkgs.importNpmLock.npmConfigHook;
+        env = {
+          ELECTRON_SKIP_BINARY_DOWNLOAD = "1";
+        };
         dontNpmBuild = true;
         installPhase = ''
           mkdir -p $out
@@ -53,21 +64,25 @@
       };
 
       # Build core plugin packages individually from source
-      mkPlugin = {
-        name,
-        hash,
-      }:
+      mkPlugin = name: let
+        pluginRoot = ./plugins + "/${name}";
+        pluginPkg = lib.importJSON (pluginRoot + "/package.json");
+        usesPluginApi =
+          (pluginPkg.dependencies or {} ? "learnharness-plugin-api")
+          || (pluginPkg.devDependencies or {} ? "learnharness-plugin-api");
+      in
         pkgs.buildNpmPackage {
           pname = "learnharness-plugin-${name}";
-          version = "0.1.0";
-          src = lib.cleanSource (./plugins + "/${name}");
-          npmDepsHash = hash;
+          version = pluginPkg.version or "0.1.0";
+          src = lib.cleanSource pluginRoot;
 
-          postPatch = ''
-            if [ -f package.json ] && grep -q '"learnharness-plugin-api"' package.json; then
-              cp -r ${pluginSdk} .sdk
-            fi
-          '';
+          npmDeps = pkgs.importNpmLock {
+            npmRoot = pluginRoot;
+            packageSourceOverrides = lib.optionalAttrs usesPluginApi {
+              "node_modules/learnharness-plugin-api" = pluginSdk;
+            };
+          };
+          npmConfigHook = pkgs.importNpmLock.npmConfigHook;
 
           dontNpmBuild = true;
 
@@ -81,31 +96,15 @@
           '';
         };
 
-      corePlugins = {
-        flashcards = mkPlugin {
-          name = "flashcards";
-          hash = "sha256-AGjSn0TFK8jx3VpgAROg9fjhZ7gT6CKBD6vr+FbZJKE=";
-        };
-        drawingPad = mkPlugin {
-          name = "drawing-pad";
-          hash = "sha256-UV+F94DtHiJPy0mcv75NCTCltdC1mDoReANdzzYKuG8=";
-        };
-        codingQuestions = mkPlugin {
-          name = "coding-questions";
-          hash = "sha256-P92UdfHo557Ph2LtwY+HsmhVS8sofgH67UwUnMfrzwQ=";
-        };
-        richCodeBlocks = mkPlugin {
-          name = "rich-code-blocks";
-          hash = "sha256-tNs87f3ECVuT8gHW3bgUskQomA1NkwKMnDkKK10fqeg=";
-        };
-      };
+      corePlugins = lib.genAttrs corePluginNames mkPlugin;
 
       beaconPackage = pkgs.buildNpmPackage {
         pname = "beacon";
-        version = "0.7.0";
+        version = packageJson.version;
         src = lib.cleanSource ./.;
 
-        npmDepsHash = "sha256-WAt6vVPjLvypU50IPnmF1Rm2fr+3KK5s9iqjhAeMRH8=";
+        npmDeps = rootNpmDeps;
+        npmConfigHook = pkgs.importNpmLock.npmConfigHook;
 
         nativeBuildInputs = [
           pkgs.copyDesktopItems
@@ -131,10 +130,9 @@
 
           # Hermetically stage validated core plugins built from source
           mkdir -p core-plugins
-          cp -r ${corePlugins.flashcards} core-plugins/flashcards
-          cp -r ${corePlugins.drawingPad} core-plugins/drawing-pad
-          cp -r ${corePlugins.codingQuestions} core-plugins/coding-questions
-          cp -r ${corePlugins.richCodeBlocks} core-plugins/rich-code-blocks
+          ${lib.concatMapStringsSep "\n" (name: ''
+            cp -r ${corePlugins.${name}} core-plugins/${name}
+          '') corePluginNames}
           export LH_PREBUILT_CORE_PLUGINS="1"
         '';
 
