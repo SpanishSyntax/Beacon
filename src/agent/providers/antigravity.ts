@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { execSync, spawn } from "node:child_process";
+import { execFile, execSync, spawn } from "node:child_process";
 import readline from "node:readline";
+import { promisify } from "node:util";
 import {
 	createProvider,
 	createAssistantMessageEventStream,
@@ -16,125 +17,224 @@ import {
 } from "@earendil-works/pi-ai";
 import { getCurrentTools } from "@earendil-works/pi-ai/utils/transcript";
 
-export const ANTIGRAVITY_MODELS: readonly Model<Api>[] = [
-	{
-		id: "gemini-3.8-flash-high",
-		name: "Gemini 3.8 Flash (High)",
-		api: "antigravity",
-		provider: "antigravity",
-		baseUrl: "",
-		reasoning: true,
-		input: ["text", "image"],
-		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-		contextWindow: 1048576,
-		maxTokens: 65536,
-		thinkingLevelMap: { off: "low", minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "high", max: "high" },
-	},
-	{
-		id: "gemini-3.8-flash-medium",
-		name: "Gemini 3.8 Flash (Medium)",
-		api: "antigravity",
-		provider: "antigravity",
-		baseUrl: "",
-		reasoning: true,
-		input: ["text", "image"],
-		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-		contextWindow: 1048576,
-		maxTokens: 65536,
-		thinkingLevelMap: { off: "low", minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "high", max: "high" },
-	},
-	{
-		id: "gemini-3.8-flash-low",
-		name: "Gemini 3.8 Flash (Low)",
-		api: "antigravity",
-		provider: "antigravity",
-		baseUrl: "",
-		reasoning: true,
-		input: ["text", "image"],
-		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-		contextWindow: 1048576,
-		maxTokens: 65536,
-		thinkingLevelMap: { off: "low", minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "high", max: "high" },
-	},
-	{
-		id: "gemini-4-argon-high",
-		name: "Gemini 4 Argon (High)",
-		api: "antigravity",
-		provider: "antigravity",
-		baseUrl: "",
-		reasoning: true,
-		input: ["text", "image"],
-		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-		contextWindow: 1048576,
-		maxTokens: 65536,
-		thinkingLevelMap: { off: "low", minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "high", max: "high" },
-	},
-	{
-		id: "gemini-4-argon-medium",
-		name: "Gemini 4 Argon (Medium)",
-		api: "antigravity",
-		provider: "antigravity",
-		baseUrl: "",
-		reasoning: true,
-		input: ["text", "image"],
-		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-		contextWindow: 1048576,
-		maxTokens: 65536,
-		thinkingLevelMap: { off: "low", minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "high", max: "high" },
-	},
-	{
-		id: "claude-sonnet-5-5-high",
-		name: "Claude Sonnet 5.5 (High)",
-		api: "antigravity",
-		provider: "antigravity",
-		baseUrl: "",
-		reasoning: true,
-		input: ["text", "image"],
-		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-		contextWindow: 200000,
-		maxTokens: 8192,
-		thinkingLevelMap: { off: "low", minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "high", max: "high" },
-	},
-	{
-		id: "claude-sonnet-5-5-medium",
-		name: "Claude Sonnet 5.5 (Medium)",
-		api: "antigravity",
-		provider: "antigravity",
-		baseUrl: "",
-		reasoning: true,
-		input: ["text", "image"],
-		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-		contextWindow: 200000,
-		maxTokens: 8192,
-		thinkingLevelMap: { off: "low", minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "high", max: "high" },
-	},
-	{
-		id: "claude-opus-5-5-high",
-		name: "Claude Opus 5.5 (High)",
-		api: "antigravity",
-		provider: "antigravity",
-		baseUrl: "",
-		reasoning: true,
-		input: ["text", "image"],
-		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-		contextWindow: 200000,
-		maxTokens: 8192,
-		thinkingLevelMap: { off: "low", minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "high", max: "high" },
-	},
-	{
-		id: "gpt-oss-120b-medium",
-		name: "GPT-OSS 120B (Medium)",
-		api: "antigravity",
-		provider: "antigravity",
-		baseUrl: "",
-		reasoning: true,
-		input: ["text"],
-		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-		contextWindow: 128000,
-		maxTokens: 16384,
-		thinkingLevelMap: { off: "low", minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "high", max: "high" },
-	},
-];
+const execFileAsync = promisify(execFile);
+
+export const ANTIGRAVITY_PROVIDER = "antigravity";
+
+type AntigravityEffort = "low" | "medium" | "high" | "xhigh" | "max";
+const EFFORT_FALLBACK_ORDER: readonly AntigravityEffort[] = ["medium", "high", "low", "xhigh", "max"];
+const EFFORT_SUFFIX_RE = /-(low|medium|high|xhigh|max)$/;
+const DISPLAY_EFFORT_SUFFIX_RE = /\s*\((low|medium|high|xhigh|max)\)\s*$/i;
+const ANSI_ESCAPE_RE = /\x1b\[[0-9;?]*[A-Za-z]/g;
+
+const CACHE_TTL_MS = 5 * 60 * 1000;
+const MODELS_FETCH_TIMEOUT_MS = 15_000;
+
+export interface ParsedAntigravityCatalog {
+	models: Model<Api>[];
+	variants: Map<string, Partial<Record<AntigravityEffort, string>>>;
+}
+
+interface AntigravityCatalogState {
+	models: Model<Api>[];
+	variants: Map<string, Partial<Record<AntigravityEffort, string>>>;
+	fetchedAt: number;
+	loaded: boolean;
+	inflight: Promise<readonly Model<Api>[]> | null;
+}
+
+const CATALOG_STATE_KEY = Symbol.for("lh.antigravity.catalog");
+const catalogGlobal = globalThis as typeof globalThis & { [CATALOG_STATE_KEY]?: AntigravityCatalogState };
+
+function catalogState(): AntigravityCatalogState {
+	return (catalogGlobal[CATALOG_STATE_KEY] ??= {
+		models: [],
+		variants: new Map(),
+		fetchedAt: 0,
+		loaded: false,
+		inflight: null,
+	});
+}
+
+const SHARED_MODEL_FIELDS = {
+	api: "antigravity",
+	provider: ANTIGRAVITY_PROVIDER,
+	baseUrl: "",
+	input: ["text", "image"] as ("text" | "image")[],
+	// Pi-required placeholders; server DTOs and context limits project unpriced / unknown.
+	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+	contextWindow: 1_000_000,
+	maxTokens: 65_536,
+};
+
+/**
+ * Parse `agy models` stdout (`<id>  <Display Name>` per line) into grouped
+ * pi-ai Model entries plus an effort → variant ID lookup map.
+ *
+ * Effort-suffixed IDs (`-(low|medium|high|xhigh|max)`) collapse under their
+ * base model ID with a `thinkingLevelMap` enabling only the discovered
+ * tiers; models without an effort suffix stay standalone (`reasoning: false`).
+ */
+export function parseAntigravityModelsOutput(stdout: string): ParsedAntigravityCatalog {
+	const cleaned = stdout.replace(ANSI_ESCAPE_RE, "");
+	const orderedKeys: string[] = [];
+	const entries = new Map<
+		string,
+		{
+			id: string;
+			name: string;
+			variants?: Partial<Record<AntigravityEffort, string>>;
+		}
+	>();
+
+	for (const rawLine of cleaned.split(/\r?\n/)) {
+		const line = rawLine.trim();
+		if (!line) continue;
+		const match = line.match(/^([a-z0-9][a-z0-9._:@/-]*)\s+(.+)$/i);
+		if (!match) continue;
+		const rawId = match[1]!;
+		const rawName = match[2]!.trim();
+		if (!rawName) continue;
+
+		const effortMatch = rawId.match(EFFORT_SUFFIX_RE);
+		if (effortMatch) {
+			const effort = effortMatch[1] as AntigravityEffort;
+			const baseId = rawId.slice(0, -(effort.length + 1));
+			if (!baseId) continue;
+			const baseName = rawName.replace(DISPLAY_EFFORT_SUFFIX_RE, "").trim() || baseId;
+			let entry = entries.get(baseId);
+			if (!entry) {
+				entry = { id: baseId, name: baseName, variants: {} };
+				entries.set(baseId, entry);
+				orderedKeys.push(baseId);
+			}
+			const variantMap = (entry.variants ??= {});
+			variantMap[effort] = rawId;
+		} else if (!entries.has(rawId)) {
+			entries.set(rawId, { id: rawId, name: rawName });
+			orderedKeys.push(rawId);
+		}
+	}
+
+	const models: Model<Api>[] = [];
+	const variants = new Map<string, Partial<Record<AntigravityEffort, string>>>();
+
+	for (const key of orderedKeys) {
+		const entry = entries.get(key)!;
+		if (entry.variants && Object.keys(entry.variants).length > 0) {
+			variants.set(entry.id, entry.variants);
+			models.push({
+				...SHARED_MODEL_FIELDS,
+				id: entry.id,
+				name: entry.name,
+				reasoning: true,
+				thinkingLevelMap: {
+					off: null,
+					minimal: null,
+					low: entry.variants.low ? "low" : null,
+					medium: entry.variants.medium ? "medium" : null,
+					high: entry.variants.high ? "high" : null,
+					xhigh: entry.variants.xhigh ? "xhigh" : null,
+					max: entry.variants.max ? "max" : null,
+				},
+			});
+		} else {
+			models.push({
+				...SHARED_MODEL_FIELDS,
+				id: entry.id,
+				name: entry.name,
+				reasoning: false,
+			});
+		}
+	}
+
+	return { models, variants };
+}
+
+export function getAntigravityModels(): readonly Model<Api>[] {
+	return catalogState().models;
+}
+
+export function resolveAntigravityModelId(modelId: string, reasoning?: string): string {
+	const variantMap = catalogState().variants.get(modelId);
+	if (!variantMap) return modelId;
+	const normalized = reasoning === "minimal" ? "low" : reasoning;
+	if (normalized && normalized in variantMap) {
+		const exact = variantMap[normalized as AntigravityEffort];
+		if (exact) return exact;
+	}
+	for (const fallback of EFFORT_FALLBACK_ORDER) {
+		const id = variantMap[fallback];
+		if (id) return id;
+	}
+	return modelId;
+}
+
+export async function refreshAntigravityModels(options?: { force?: boolean }): Promise<readonly Model<Api>[]> {
+	const state = catalogState();
+	if (!isAntigravityAvailable()) {
+		state.models = [];
+		state.variants = new Map();
+		state.fetchedAt = Date.now();
+		state.loaded = true;
+		return state.models;
+	}
+
+	if (!options?.force && state.loaded && Date.now() - state.fetchedAt < CACHE_TTL_MS) {
+		return state.models;
+	}
+
+	if (state.inflight && !options?.force) {
+		return state.inflight;
+	}
+
+	let run: Promise<readonly Model<Api>[]> | null = null;
+	run = (async (): Promise<readonly Model<Api>[]> => {
+		try {
+			const { stdout } = await execFileAsync("agy", ["models"], {
+				encoding: "utf8",
+				timeout: MODELS_FETCH_TIMEOUT_MS,
+				maxBuffer: 1024 * 1024,
+			});
+			const parsed = parseAntigravityModelsOutput(stdout);
+			state.models = parsed.models;
+			state.variants = parsed.variants;
+			state.fetchedAt = Date.now();
+			state.loaded = true;
+			return state.models;
+		} catch (err) {
+			console.warn("[antigravity] Failed to fetch live model list via 'agy models':", err instanceof Error ? err.message : err);
+			return state.models;
+		} finally {
+			if (state.inflight === run) {
+				state.inflight = null;
+			}
+		}
+	})();
+
+	state.inflight = run;
+	return run;
+}
+
+/** Test-only helper: seed the in-memory Antigravity catalog from parsed `agy models` output. */
+export function setAntigravityCatalogForTest(catalog: ParsedAntigravityCatalog): void {
+	const state = catalogState();
+	state.models = [...catalog.models];
+	state.variants = new Map(catalog.variants);
+	state.fetchedAt = Date.now();
+	state.loaded = true;
+	state.inflight = null;
+}
+
+/** Test-only helper: clear cached Antigravity models. */
+export function resetAntigravityCatalogForTest(): void {
+	const state = catalogState();
+	state.models = [];
+	state.variants = new Map();
+	state.fetchedAt = 0;
+	state.loaded = false;
+	state.inflight = null;
+}
 
 function messageContentToText(content: unknown): string {
 	if (typeof content === "string") return content;
@@ -281,33 +381,19 @@ function streamAntigravity(
 
 	const startTime = Date.now();
 	const prompt = formatTranscript(context);
-
-	let modelId = requestModel.id;
-	if (streamOptions?.reasoning) {
-		const effort = streamOptions.reasoning === "minimal" ? "low" : streamOptions.reasoning;
-		const base = modelId.replace(/-(low|medium|high|xhigh|max)$/, "");
-		const variantId = `${base}-${effort}`;
-		if (ANTIGRAVITY_MODELS.some((m) => m.id === variantId)) {
-			modelId = variantId;
-		}
-	}
+	const resolvedModelId = resolveAntigravityModelId(requestModel.id, streamOptions?.reasoning);
 
 	const args = [
 		"--output-format", "stream-json",
-		"--model", modelId,
+		"--model", resolvedModelId,
 	];
-
-	if (!modelId.match(/-(low|medium|high|xhigh|max)$/) && streamOptions?.reasoning) {
-		const effort = streamOptions.reasoning === "minimal" ? "low" : streamOptions.reasoning;
-		args.push("--effort", effort);
-	}
 
 	const child = spawn("agy", args, {
 		stdio: ["pipe", "pipe", "pipe"],
 		env: { ...process.env },
 	});
 
-	child.on("error", (err: any) => {
+	child.on("error", (err: NodeJS.ErrnoException) => {
 		partialMessage.stopReason = "error";
 		partialMessage.errorMessage = err?.code === "ENOENT"
 			? "Google Antigravity CLI ('agy') was not found in PATH. Please install or authenticate agy."
@@ -456,13 +542,6 @@ function streamAntigravity(
 		stderrText += chunk.toString();
 	});
 
-	child.on("error", (err) => {
-		partialMessage.stopReason = "error";
-		partialMessage.errorMessage = err.message;
-		outer.push({ type: "error", reason: "error", error: partialMessage });
-		outer.end(partialMessage);
-	});
-
 	child.on("close", (code) => {
 		if (textStarted && !textClosed) {
 			textClosed = true;
@@ -521,8 +600,8 @@ function streamAntigravity(
 }
 
 export function antigravityProvider(): Provider<Api> {
-	return createProvider({
-		id: "antigravity",
+	const base = createProvider({
+		id: ANTIGRAVITY_PROVIDER,
 		name: "Google Antigravity",
 		auth: {
 			apiKey: {
@@ -537,10 +616,15 @@ export function antigravityProvider(): Provider<Api> {
 				}),
 			},
 		},
-		models: ANTIGRAVITY_MODELS,
+		models: [],
 		api: {
 			stream: streamAntigravity,
 			streamSimple: streamAntigravity,
 		},
 	});
+	return {
+		...base,
+		getModels: () => [...getAntigravityModels()],
+		getAllModels: () => [...getAntigravityModels()],
+	};
 }
