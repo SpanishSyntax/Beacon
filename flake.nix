@@ -44,7 +44,7 @@
         pname = "learnharness-plugin-sdk";
         version = "0.1.0";
         src = lib.cleanSource ./.;
-        npmDepsHash = "sha256-ink0rVziD1xk3dVq9ORWXIe03ISSlpDuBfXtzDBBNbA=";
+        npmDepsHash = "sha256-WAt6vVPjLvypU50IPnmF1Rm2fr+3KK5s9iqjhAeMRH8=";
         dontNpmBuild = true;
         installPhase = ''
           mkdir -p $out
@@ -88,15 +88,15 @@
         };
         drawingPad = mkPlugin {
           name = "drawing-pad";
-          hash = "sha256-SbiwseLd9dhSBNDTbr9jfbr6zruoYH5pXUSb2I6roJY=";
+          hash = "sha256-UV+F94DtHiJPy0mcv75NCTCltdC1mDoReANdzzYKuG8=";
         };
         codingQuestions = mkPlugin {
           name = "coding-questions";
-          hash = "sha256-qge3Z50q70bjCRgYAnSezG3Jx4y64wvJYepp7511hAM=";
+          hash = "sha256-P92UdfHo557Ph2LtwY+HsmhVS8sofgH67UwUnMfrzwQ=";
         };
         richCodeBlocks = mkPlugin {
           name = "rich-code-blocks";
-          hash = "sha256-2wt84ICmHf7YywZzLQRVswMBg99OAp43nnt9tJZcupw=";
+          hash = "sha256-tNs87f3ECVuT8gHW3bgUskQomA1NkwKMnDkKK10fqeg=";
         };
       };
 
@@ -105,7 +105,7 @@
         version = "0.7.0";
         src = lib.cleanSource ./.;
 
-        npmDepsHash = "sha256-ink0rVziD1xk3dVq9ORWXIe03ISSlpDuBfXtzDBBNbA=";
+        npmDepsHash = "sha256-WAt6vVPjLvypU50IPnmF1Rm2fr+3KK5s9iqjhAeMRH8=";
 
         nativeBuildInputs = [
           pkgs.copyDesktopItems
