@@ -1,5 +1,5 @@
 {
-  description = "Beacon - An agent harness for learning";
+  description = "LearnHarness - An agent harness for learning";
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
@@ -28,15 +28,15 @@
         git
       ];
 
-      beaconDesktopItem = pkgs.makeDesktopItem {
-        name = "beacon";
-        desktopName = "Beacon";
+      desktopItem = pkgs.makeDesktopItem {
+        name = "learnharness";
+        desktopName = "LearnHarness";
         comment = "An agent harness for learning: adaptive teaching, practice, and a persistent knowledge graph";
-        exec = "beacon %U";
-        icon = "beacon";
+        exec = "learnharness %U";
+        icon = "learnharness";
         terminal = false;
         categories = ["Education" "Development"];
-        startupWMClass = "Beacon";
+        startupWMClass = "LearnHarness";
       };
 
       packageJson = lib.importJSON ./package.json;
@@ -98,8 +98,8 @@
 
       corePlugins = lib.genAttrs corePluginNames mkPlugin;
 
-      beaconPackage = pkgs.buildNpmPackage {
-        pname = "beacon";
+      learnharnessPackage = pkgs.buildNpmPackage {
+        pname = "learnharness";
         version = packageJson.version;
         src = lib.cleanSource ./.;
 
@@ -111,7 +111,7 @@
           pkgs.imagemagick
         ];
 
-        desktopItems = [beaconDesktopItem];
+        desktopItems = [desktopItem];
 
         env = {
           NEXT_TELEMETRY_DISABLED = "1";
@@ -144,44 +144,44 @@
           runHook preInstall
 
           mkdir -p $out/bin
-          mkdir -p $out/lib/beacon
+          mkdir -p $out/lib/learnharness
           mkdir -p $out/share/pixmaps
           mkdir -p $out/share/icons/hicolor/scalable/apps
 
           if [ -f build/icon.png ]; then
-            cp build/icon.png $out/share/pixmaps/beacon.png
+            cp build/icon.png $out/share/pixmaps/learnharness.png
             for size in 16 24 32 48 64 128 256 512; do
               mkdir -p $out/share/icons/hicolor/''${size}x''${size}/apps
-              magick build/icon.png -resize ''${size}x''${size} $out/share/icons/hicolor/''${size}x''${size}/apps/beacon.png
+              magick build/icon.png -resize ''${size}x''${size} $out/share/icons/hicolor/''${size}x''${size}/apps/learnharness.png
             done
           fi
 
           if [ -f build/icon-flat.svg ]; then
-            cp build/icon-flat.svg $out/share/pixmaps/beacon.svg
-            cp build/icon-flat.svg $out/share/icons/hicolor/scalable/apps/beacon.svg
+            cp build/icon-flat.svg $out/share/pixmaps/learnharness.svg
+            cp build/icon-flat.svg $out/share/icons/hicolor/scalable/apps/learnharness.svg
           fi
 
-          # Copy standalone server payload
-          cp -r .next/standalone $out/lib/beacon/server
+          # Copy standalone Next.js server payload
+          cp -r .next/standalone $out/lib/learnharness/server
 
-          # Copy electron entrypoint
-          cp -r electron $out/lib/beacon/electron
-          cp package.json $out/lib/beacon/package.json
+          # Copy Electron entrypoint
+          cp -r electron $out/lib/learnharness/electron
+          cp package.json $out/lib/learnharness/package.json
 
-          cat << EOF > $out/bin/beacon
+          cat << EOF > $out/bin/learnharness
           #!/usr/bin/env bash
           export NODE_BIN="${nodejs}/bin/node"
-          export LH_SERVER_ENTRY="$out/lib/beacon/server/server.js"
+          export LH_SERVER_ENTRY="$out/lib/learnharness/server/server.js"
           export ELECTRON_OVERRIDE_DIST_PATH="${electron}/bin"
           export ELECTRON_SKIP_BINARY_DOWNLOAD="1"
           export ELECTRON_OZONE_PLATFORM_HINT="auto"
           export PATH="${lib.makeBinPath runtimeDeps}:\$PATH"
 
-          exec ${electron}/bin/electron "$out/lib/beacon" "\$@"
+          exec ${electron}/bin/electron "$out/lib/learnharness" "\$@"
           EOF
-          chmod +x $out/bin/beacon
+          chmod +x $out/bin/learnharness
 
-          cat << 'EOF' > $out/bin/beacon-dev
+          cat << 'EOF' > $out/bin/learnharness-dev
           #!/usr/bin/env bash
           export NODE_BIN="${nodejs}/bin/node"
           export ELECTRON_OVERRIDE_DIST_PATH="${electron}/bin"
@@ -190,13 +190,8 @@
           export PATH="${lib.makeBinPath runtimeDeps}:$PATH"
 
           CANDIDATES=(
-            "$BEACON_REPO"
             "$LEARNHARNESS_REPO"
             "$PWD"
-            "$HOME/Icebergs/Beacon"
-            "$HOME/Documents/beacon"
-            "$HOME/Workspace/beacon"
-            "$HOME/Projects/beacon"
             "$HOME/Documents/learnharness"
             "$HOME/Workspace/learnharness"
             "$HOME/Projects/learnharness"
@@ -214,46 +209,36 @@
             cd "$TARGET_DIR"
             exec npm run desktop:dev "$@"
           else
-            echo "Error: Could not locate Beacon repository directory."
+            echo "Error: Could not locate LearnHarness repository directory."
             exit 1
           fi
           EOF
-          chmod +x $out/bin/beacon-dev
-
-          ln -s $out/bin/beacon $out/bin/learnharness
-          ln -s $out/bin/beacon-dev $out/bin/learnharness-dev
+          chmod +x $out/bin/learnharness-dev
 
           runHook postInstall
         '';
       };
     in {
       packages = {
-        default = beaconPackage;
-        beacon = beaconPackage;
-        learnharness = beaconPackage;
-        dev = beaconPackage;
+        default = learnharnessPackage;
+        learnharness = learnharnessPackage;
       };
 
       apps = {
         default = {
           type = "app";
-          program = "${beaconPackage}/bin/beacon";
-          meta.description = "Launch Beacon desktop application";
-        };
-        beacon = {
-          type = "app";
-          program = "${beaconPackage}/bin/beacon";
-          meta.description = "Launch Beacon desktop application";
+          program = "${learnharnessPackage}/bin/learnharness";
+          meta.description = "Launch LearnHarness desktop application";
         };
         learnharness = {
           type = "app";
-          program = "${beaconPackage}/bin/learnharness";
+          program = "${learnharnessPackage}/bin/learnharness";
           meta.description = "Launch LearnHarness desktop application";
         };
         dev = {
           type = "app";
-          program = "${beaconPackage}/bin/beacon-dev";
-          meta.description = "Launch Beacon external desktop development session";
+          program = "${learnharnessPackage}/bin/learnharness-dev";
+          meta.description = "Launch LearnHarness external desktop development session";
         };
       };
 
@@ -281,22 +266,22 @@
     })
     // {
       homeManagerModules = {
-        default = self.homeManagerModules.beacon;
-        beacon = {
+        default = self.homeManagerModules.learnharness;
+        learnharness = {
           config,
           lib,
           pkgs,
           ...
         }: let
-          cfg = config.programs.beacon;
+          cfg = config.programs.learnharness;
           system = pkgs.stdenv.hostPlatform.system;
         in {
-          options.programs.beacon = {
-            enable = lib.mkEnableOption "Beacon AI learning agent";
+          options.programs.learnharness = {
+            enable = lib.mkEnableOption "LearnHarness AI learning agent";
             package = lib.mkOption {
               type = lib.types.package;
               default = self.packages.${system}.default;
-              description = "The Beacon launcher package.";
+              description = "The LearnHarness launcher package.";
             };
           };
 
@@ -304,7 +289,6 @@
             home.packages = [cfg.package];
           };
         };
-        learnharness = self.homeManagerModules.beacon;
       };
     };
 }
